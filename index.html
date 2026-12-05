@@ -241,6 +241,7 @@
     <span style="font-size:10.5px;color:#475569">
       <b style="color:#334155">Rows are for reading. The links decide time.</b>
       A group with a date is back-calculated from it; a group linked to another group marches after it.
+      <b style="color:#334155">Start moves a task · Finish stretches it · everything after follows, nothing before moves.</b>
     </span>
     <span style="margin-left:auto;font-size:10px;color:#94A3B8" id="prog"></span>
   </div>
@@ -518,8 +519,8 @@ function render(){
   let h='';
   h+=`<div class="hrow"><div class="cells">
       <span class="hlab" style="flex:1">Task</span>
-      <span class="hlab" style="width:87px;text-align:center">Start</span>
-      <span class="hlab" style="width:76px;text-align:center">Finish</span>
+      <span class="hlab" style="width:87px;text-align:center" title="changing Start moves the task; the duration stays">Start</span>
+      <span class="hlab" style="width:76px;text-align:center" title="changing Finish stretches or shortens the task; the start stays">Finish</span>
       <span style="width:15px"></span>
     </div><div class="track">`;
   let mc=new Date(D(W).getFullYear(),D(W).getMonth(),1);
@@ -676,6 +677,12 @@ function editorRow(t,d){
 }
 
 /* ============================================================ interactions */
+function shiftGroup(gid, delta){
+  if(!delta) return;
+  if(gid==='clo'){ state.turnover=addWD(state.turnover,delta); $('dTurnover').value=state.turnover; }
+  else { state.gdate[gid]=addWD(state.gdate[gid],delta); }
+}
+
 function snap(){
   state.undo.push(JSON.stringify({handoff:state.handoff,turnover:state.turnover,gdate:state.gdate,
     order:state.order,sorted:state.sorted,override:state.override,done:state.done}));
@@ -727,12 +734,30 @@ function bind(){
     o.after=cur; render();
   });
   document.querySelectorAll('[data-pin]').forEach(el=>el.onchange=()=>{
+    const id=el.dataset.pin, t=findTask(id), d=S.dates[id], g=PLAN[t.gid];
+    const bwd=g.mode==='bwd', val=el.value;
+    if(!val) return;
     snap();
-    const id=el.dataset.pin, t=findTask(id);
-    const o=state.override[id]||(state.override[id]={});
-    o.pin = el.dataset.which==='end' ? addWD(el.value,-(t.days-1)) : el.value;
-    render();
-    toast(`<b>${t.name}</b> fixed to ${fmt(o.pin)} — click the amber dot to let it follow again`);
+    if(el.dataset.which==='start'){
+      /* start = move the task. duration never changes. */
+      const delta=workDays(d.start,val);
+      if(!delta){ render(); return; }
+      if(bwd) shiftGroup(t.gid,delta);
+      else { const o=state.override[id]||(state.override[id]={}); o.pin=val; }
+      render();
+      toast(`<b>${t.name}</b> moved ${delta>0?'+':''}${delta}d — same ${t.days}-day duration`,{label:'Undo',fn:undo});
+    } else {
+      /* finish = stretch the task. start never changes. */
+      const delta=workDays(d.end,val);
+      if(!delta){ render(); return; }
+      const o=state.override[id]||(state.override[id]={});
+      let newDays;
+      if(t.wait!==undefined){ newDays=Math.max(0,(t.wait||0)+delta); o.wait=newDays; }
+      else { newDays=Math.max(1,t.days+delta); o.crew=t.crew; o.h=newDays*t.crew*8; }
+      if(bwd) shiftGroup(t.gid,delta);
+      render();
+      toast(`<b>${t.name}</b> ${delta>0?'stretched':'shortened'} to ${newDays} days — start unchanged`,{label:'Undo',fn:undo});
+    }
   });
   document.querySelectorAll('[data-unpin]').forEach(el=>el.onclick=e=>{
     e.stopPropagation(); snap();

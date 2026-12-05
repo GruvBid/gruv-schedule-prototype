@@ -284,41 +284,41 @@ const who=k=>PEOPLE[k]?{...PEOPLE[k]}:(POOLS[k]||{n:'—',i:'?',c:'#94A3B8'});
 
 /* ============================================================ the job, as task groups */
 const TEMP=[
-  {n:'Temp layout',   h:8,  crew:1, who:'marcy'},
-  {n:'Temp install',  h:24, crew:2, who:'field'},
-  {n:'Temp test',     h:4,  crew:1, who:'dave'},
+  {n:'Temp layout',   d:1, crew:1, who:'marcy'},
+  {n:'Temp install',  d:2, crew:2, who:'field'},
+  {n:'Temp test',     d:1, crew:1, who:'dave'},
 ];
 const INSTALL_FAB=[
-  {n:'Install drawings',   h:24, crew:2, who:'marcy'},
-  {n:'Material takeoff',   h:16, crew:1, who:'nick'},
-  {n:'Material release',   h:8,  crew:1, who:'purchasing'},
+  {n:'Install drawings',   d:2, crew:2, who:'marcy'},
+  {n:'Material takeoff',   d:2, crew:1, who:'nick'},
+  {n:'Material release',   d:1, crew:1, who:'purchasing'},
   {n:'Material delivered', wait:15, who:'purchasing', mile:true, note:'lead time'},
-  {n:'Fabrication',        h:60, crew:3, who:'shop'},
-  {n:'Demo existing',      h:16, crew:2, who:'field'},
-  {n:'Install',            h:120, crew:3, who:'field'},
+  {n:'Fabrication',        d:3, crew:3, who:'shop'},
+  {n:'Demo existing',      d:1, crew:2, who:'field'},
+  {n:'Install',            d:5, crew:3, who:'field'},
 ];
 const INSTALL_NOFAB=[
-  {n:'Install drawings',   h:24, crew:2, who:'marcy'},
-  {n:'Material takeoff',   h:16, crew:1, who:'nick'},
-  {n:'Material release',   h:8,  crew:1, who:'purchasing'},
+  {n:'Install drawings',   d:2, crew:2, who:'marcy'},
+  {n:'Material takeoff',   d:2, crew:1, who:'nick'},
+  {n:'Material release',   d:1, crew:1, who:'purchasing'},
   {n:'Material delivered', wait:12, who:'purchasing', mile:true},
-  {n:'Install',            h:120, crew:3, who:'field'},
+  {n:'Install',            d:5, crew:3, who:'field'},
 ];
 const CLEAN=[
   {n:'Final inspection & test papers', wait:1, who:'dave', gate:true},
-  {n:'Field as-builts',     h:16, crew:1, who:'sam'},
-  {n:'Record drawings',     h:8,  crew:1, who:'marcy'},
-  {n:'Compile documents',   h:8,  crew:1, who:'pete'},
-  {n:'Digital package',     h:4,  crew:1, who:'pete'},
-  {n:'Final billing',       h:8,  crew:1, who:'nick'},
+  {n:'Field as-builts',     d:2, crew:1, who:'sam'},
+  {n:'Record drawings',     d:1, crew:1, who:'marcy'},
+  {n:'Compile documents',   d:1, crew:1, who:'pete'},
+  {n:'Digital package',     d:1, crew:1, who:'pete'},
+  {n:'Final billing',       d:1, crew:1, who:'nick'},
   {n:'Project closeout',    wait:0, mile:true, who:'nick'},
 ];
 
 const PLAN={
   pre:{phase:'pre', name:'Preconstruction · plan review', mode:'fwd', root:'handoff', tasks:[
     {n:'Sales handoff',        wait:0,  mile:true, who:'nick'},
-    {n:'Design drawings',      h:40, crew:2, who:'marcy', after:['Sales handoff']},
-    {n:'Submittal for review', h:4,  crew:1, who:'pete',  after:['Design drawings']},
+    {n:'Design drawings',      d:3, crew:2, who:'marcy', after:['Sales handoff']},
+    {n:'Submittal for review', d:1, crew:1, who:'pete',  after:['Design drawings']},
     {n:'State review',         wait:14, who:'review', after:['Submittal for review']},
     {n:'AHJ review',           wait:14, who:'review', after:['State review']},
     {n:'FM insurance review',  wait:7,  who:'review', after:['Design drawings'], note:'runs parallel'},
@@ -347,7 +347,7 @@ const state={
 };
 const TODAY='2027-04-20';
 
-function durOf(t){ if(t.wait!==undefined) return t.wait; return Math.max(1, Math.ceil(t.h/(t.crew*8))); }
+function durOf(t){ if(t.wait!==undefined) return t.wait; return Math.max(1, t.d||1); }
 const $=id=>document.getElementById(id);
 
 /* ============================================================ build + solve */
@@ -358,7 +358,7 @@ function build(){
       const id=gid+':'+i, o=state.override[id]||{};
       const task={id,gid,idx:i,name:o.name||t.n,
         wait:(o.wait!==undefined?o.wait:t.wait),
-        h:(o.h!==undefined?o.h:t.h),
+        d:(o.d!==undefined?o.d:t.d),
         crew:(o.crew!==undefined?o.crew:t.crew),
         who:o.who||t.who, gate:!!t.gate, mile:!!t.mile, note:t.note,
         lag:(o.lag||0), after:[]};
@@ -609,7 +609,7 @@ function taskRow(t,pos){
     : bwd ? 'pulled back from install'
     : preds.length ? 'after '+(preds[0].length>16?preds[0].slice(0,15)+'…':preds[0])+(preds.length>1?' +'+(preds.length-1):'')
     : 'group start';
-  const sub=t.wait!==undefined?(t.wait===0?'milestone':'waiting '+t.wait+'d'):`${t.h}h ÷ ${t.crew} crew = ${t.days}d`;
+  const sub=t.wait!==undefined?(t.wait===0?'milestone':'waiting '+t.wait+' days'):`${t.days} days · ${t.crew} crew · ${t.days*t.crew*8}h`;
   const floatTxt = fl===undefined?'':` · ${fl===0?'critical':fl+'d float'}`;
   const cls=['bar',t.gid==='pre'?'pre':kind==='temp'?'temp':t.gid==='clo'?'clo':'con',
     done?'done':'',blocked?'blocked':'',late?'late':'',t.mile?'mile':''].join(' ');
@@ -665,9 +665,9 @@ function editorRow(t,d){
       <div class="e2">${fmt(d.start)} → ${fmt(d.end)}${t.wait===undefined?` · ${t.days} working days`:''}</div></div>
     <div class="track">
       ${t.wait===undefined
-        ? `<span class="ec"><span class="lb">Hours</span><input type="number" data-set="h" data-id="${t.id}" value="${t.h}" min="0" step="4"></span>
-           <span class="ec"><span class="lb">Crew</span><input type="number" data-set="crew" data-id="${t.id}" value="${t.crew}" min="1" max="20">
-             <span style="color:#94A3B8">=</span><span class="den">${t.days}d</span></span>`
+        ? `<span class="ec"><span class="lb">Days</span><input type="number" data-set="d" data-id="${t.id}" value="${t.days}" min="1" max="90" style="width:44px"></span>
+           <span class="ec"><span class="lb">Crew</span><input type="number" data-set="crew" data-id="${t.id}" value="${t.crew}" min="1" max="20" style="width:44px"></span>
+           <span class="ec" style="color:#94A3B8">= <b style="color:#475569">${t.days*t.crew*8} hours</b> of labour</span>`
         : `<span class="ec"><span class="lb">Waiting</span><input type="number" data-set="wait" data-id="${t.id}" value="${t.wait}" min="0" max="90"><span style="color:#94A3B8">days — typed, not calculated</span></span>`}
       <span class="ec"><span class="lb">Who</span><select data-set="who" data-id="${t.id}">${people}</select></span>
       <span class="ec"><span class="lb">Gap</span><input type="number" data-set="lag" data-id="${t.id}" value="${t.lag||0}" min="-60" max="120" style="width:44px"><span style="color:#94A3B8">d after</span></span>
@@ -723,7 +723,13 @@ function bind(){
   document.querySelectorAll('[data-set]').forEach(el=>el.onchange=()=>{
     snap(); const id=el.dataset.id,f=el.dataset.set;
     const o=state.override[id]||(state.override[id]={});
-    o[f]= f==='who'?el.value:Number(el.value); render();
+    o[f]= f==='who'?el.value:Number(el.value);
+    render();
+    const t=findTask(id), d=S.dates[id];
+    if(f==='d'||f==='crew'||f==='wait'){
+      toast(`<b>${t.name}</b> ${t.days} day${t.days===1?'':'s'} · ${fmt(d.start)} – ${fmt(d.end)}`+
+        (PLAN[t.gid].mode==='bwd'?' · install unchanged':''));
+    }
   });
   document.querySelectorAll('[data-after]').forEach(el=>el.onclick=()=>{
     snap(); const id=el.dataset.after, target=el.dataset.target;
@@ -745,7 +751,8 @@ function bind(){
       if(bwd) shiftGroup(t.gid,delta);
       else { const o=state.override[id]||(state.override[id]={}); o.pin=val; }
       render();
-      toast(`<b>${t.name}</b> moved ${delta>0?'+':''}${delta}d — same ${t.days}-day duration`,{label:'Undo',fn:undo});
+      toast(`<b>${t.name}</b> moved ${delta>0?'+':''}${delta}d — same ${t.days}-day duration`+
+        (bwd?` · ${PLAN[t.gid].name.split(' · ')[0]} install → ${fmt(state.gdate[t.gid])}`:''),{label:'Undo',fn:undo});
     } else {
       /* finish = stretch the task. start never changes. */
       const delta=workDays(d.end,val);
@@ -753,10 +760,12 @@ function bind(){
       const o=state.override[id]||(state.override[id]={});
       let newDays;
       if(t.wait!==undefined){ newDays=Math.max(0,(t.wait||0)+delta); o.wait=newDays; }
-      else { newDays=Math.max(1,t.days+delta); o.crew=t.crew; o.h=newDays*t.crew*8; }
+      else { newDays=Math.max(1,t.days+delta); o.d=newDays; }
       if(bwd) shiftGroup(t.gid,delta);
       render();
-      toast(`<b>${t.name}</b> ${delta>0?'stretched':'shortened'} to ${newDays} days — start unchanged`,{label:'Undo',fn:undo});
+      toast(`<b>${t.name}</b> now ${newDays} days · finishes ${fmt(val)}`+
+        (bwd?` · ${PLAN[t.gid].name.split(' · ')[0]} install → ${fmt(state.gdate[t.gid])}`:'')+
+        ` — start unchanged`,{label:'Undo',fn:undo});
     }
   });
   document.querySelectorAll('[data-unpin]').forEach(el=>el.onclick=e=>{
@@ -850,7 +859,7 @@ function endDrag(){
   if(d.mode==='resize'){
     const o=state.override[t.id]||(state.override[t.id]={});
     if(d.orig.wait!==undefined) o.wait=Math.max(0,(d.orig.wait||0)+dd);
-    else { o.crew=t.crew; o.h=Math.max(1,d.orig.days+dd)*t.crew*8;
+    else { o.d=Math.max(1,d.orig.days+dd);
       if(g.mode==='bwd'){ if(t.gid==='clo'){ state.turnover=addWD(d.orig.turnover,dd); } else { state.gdate[t.gid]=addWD(d.orig.gdate[t.gid],dd); } } }
   } else if(g.mode==='bwd'){
     if(t.gid==='clo'){ state.turnover=addWD(d.orig.turnover,dd); $('dTurnover').value=state.turnover; }

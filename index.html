@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GruvPlan — scheduling prototype</title>
+<style>
+  :root{
+    --blue:#0068FF; --ink:#0F172A; --muted:#64748B; --faint:#94A3B8;
+    --line:#E5E9F0; --line2:#CBD5E1; --bg:#fff;
+    --pre:#6D28D9; --pre-bg:#F5F3FF; --pre-bar:#EDE9FE;
+    --con:#1D4ED8; --con-bg:#EFF6FF; --con-bar:#DBEAFE;
+    --clo:#047857; --clo-bg:#ECFDF5; --clo-bar:#D1FAE5;
+    --bad:#DC2626; --bad-bg:#FEF2F2; --warn:#B45309; --warn-bg:#FFFBEB;
+    --ok:#059669; --ok-bg:#ECFDF5;
+    --left:424px; --row:36px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:12px;color:var(--ink);background:#EDF0F4;-webkit-font-smoothing:antialiased}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer;background:none;border:0;padding:0}
+  .mono{font-variant-numeric:tabular-nums}
+
+  .app{max-width:1500px;margin:0 auto;background:#fff;min-height:100vh;border-left:1px solid var(--line2);border-right:1px solid var(--line2);display:flex;flex-direction:column}
+  .topbar{display:flex;align-items:center;gap:12px;padding:9px 16px;border-bottom:1px solid var(--line)}
+  .brand{font-weight:700;font-size:13px}.brand span{color:var(--blue)}
+  .crumb{font-size:11px;color:var(--muted);display:flex;gap:6px;align-items:center}
+  .crumb b{color:var(--ink);font-weight:600}
+  .spacer{flex:1}
+  .btn{border:1px solid var(--line2);padding:4px 10px;font-size:11px;font-weight:600;color:#334155;background:#fff;border-radius:2px}
+  .btn:hover{background:#F8FAFC}
+  .btn.primary{background:var(--blue);border-color:var(--blue);color:#fff}
+  .btn.ghost{border-color:transparent;color:var(--muted)}
+
+  /* job dates */
+  .drvbar{display:flex;align-items:stretch;gap:10px;padding:10px 16px;border-bottom:1px solid var(--line);background:#FCFDFE;flex-wrap:wrap}
+  .dcard{display:flex;flex-direction:column;gap:1px;padding:7px 11px 7px 12px;border:1px solid var(--line);border-left:3px solid #CBD5E1;background:#fff;min-width:186px}
+  .dcard.start{border-left-color:#6D28D9}
+  .dcard.gc{border-left-color:#0F766E;background:#FBFFFE}
+  .dl{font-size:8.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--faint)}
+  .dcard input{border:0;padding:0;background:transparent;font-size:14px;font-weight:700;letter-spacing:-.01em;color:var(--ink);cursor:pointer}
+  .dw{font-size:9px;color:#94A3B8;line-height:1.3}
+  .shape{display:flex;flex-direction:column;justify-content:center;gap:3px;padding:7px 10px;border:1px dashed var(--line2);background:#fff}
+  .shape label{font-size:9.5px;color:var(--muted);display:flex;align-items:center;gap:4px}
+  .shape input{width:44px;border:1px solid var(--line2);padding:1px 4px;font-size:10px;font-weight:700;text-align:center}
+  .fin{display:flex;flex-direction:column;justify-content:center;gap:1px;margin-left:auto;text-align:right;padding-right:2px}
+  .fin b{font-size:14px;font-weight:700}
+  .seg{display:flex;border:1px solid var(--line2);border-radius:2px;overflow:hidden}
+
+  /* template chips */
+  .tplbar{display:flex;align-items:center;gap:8px;padding:8px 16px;border-bottom:1px solid var(--line);background:#fff;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line2);padding:4px 8px;border-radius:2px;font-size:10.5px;background:#fff}
+  .chip .k{font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+  .chip select{border:0;font-size:10.5px;font-weight:600;background:transparent;padding:0 2px;max-width:250px}
+  .chip.pre{border-color:#DDD6FE;background:var(--pre-bg)}
+  .chip.con{border-color:#BFDBFE;background:var(--con-bg)}
+  .chip.clo{border-color:#A7F3D0;background:var(--clo-bg)}
+
+  .banner{display:flex;align-items:center;gap:10px;padding:8px 16px;border-bottom:1px solid #FDE68A;background:var(--warn-bg);font-size:11px;color:#78350F}
+  .banner.bad{background:var(--bad-bg);border-bottom-color:#FECACA;color:#7F1D1D}
+  .banner b{font-weight:700}
+  .banner .btn{border-color:currentColor;background:#fff;color:inherit;padding:3px 8px;font-size:10.5px}
+  .banner .x{margin-left:auto;color:#B45309}
+
+  .gridwrap{position:relative;flex:1;overflow:auto}
+  .grid{position:relative;min-width:900px}
+  .hrow,.row{display:flex;align-items:stretch;border-bottom:1px solid #F2F5F9}
+  .cells{width:var(--left);min-width:var(--left);position:sticky;left:0;z-index:6;background:#fff;border-right:1px solid var(--line2);display:flex;align-items:center;padding:0 8px 0 10px;gap:6px}
+  .track{flex:1;position:relative;min-width:0}
+  .hrow{position:sticky;top:0;z-index:9;background:#fff;height:42px}
+  .hrow .cells{z-index:10;background:#fff;align-items:flex-end;padding-bottom:7px}
+  .hlab{font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--faint)}
+
+  /* phase + group rows */
+  .phase{height:30px}
+  .phase .cells{background:#F7F9FC;border-right-color:var(--line2);gap:7px;cursor:pointer;user-select:none}
+  .phase .track{background:#F7F9FC;border-top:1px solid var(--line2)}
+  .pname{font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase}
+  .pcount{font-size:9.5px;color:var(--faint);font-weight:600;letter-spacing:0}
+  .caret{font-size:8px;color:#64748B;width:8px}
+  .group{height:40px}
+  .group .cells{background:#FCFDFE;cursor:pointer;user-select:none;flex-direction:column;align-items:stretch;justify-content:center;gap:1px;padding:3px 8px 3px 10px}
+  .group .track{background:#FCFDFE}
+  .gname{font-size:11px;font-weight:700;color:#334155;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .gline1{display:flex;align-items:center;gap:6px;min-width:0}
+  .gtag{font-size:9px;color:var(--faint);font-weight:600}
+
+  /* task row */
+  .row{height:var(--row)}
+  .row:hover .cells{background:#FAFCFF}
+  .row.sel .cells{background:#F5F9FF}
+  .chk{width:13px;height:13px;border:1.5px solid #CBD5E1;border-radius:2px;flex-shrink:0;display:grid;place-items:center;color:#fff;font-size:9px;line-height:1}
+  .chk.on{background:var(--ok);border-color:var(--ok)}
+  .chk.gate{border-color:#FCA5A5;background:#FEE2E2;color:#B91C1C;font-size:8px}
+  .tname{min-width:0;flex:1;font-size:11.5px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:text}
+  .row.done .tname{color:#94A3B8}
+  .sub{font-size:9px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .who{display:flex;align-items:center;gap:4px;font-size:9.5px;color:var(--muted);flex-shrink:1;max-width:74px;min-width:15px;overflow:hidden;white-space:nowrap}
+  .av{width:15px;height:15px;border-radius:50%;display:grid;place-items:center;font-size:7.5px;font-weight:700;color:#fff;flex-shrink:0}
+  .row.late .cells{box-shadow:inset 3px 0 0 #EF4444}
+  .bar.late{box-shadow:0 0 0 1px #EF4444}
+  .dt{display:flex;align-items:center;gap:2px;flex-shrink:0;position:relative}
+  .dt input{border:0;border-bottom:1px solid transparent;background:transparent;padding:1px 0;font-size:10px;font-weight:600;color:#334155;width:76px;font-variant-numeric:tabular-nums;cursor:pointer}
+  .dt input:hover{border-bottom-color:#CBD5E1}
+  .dt input:focus{border-bottom-color:var(--blue);outline:none}
+  .dt .pin{width:9px;height:9px;border-radius:50%;background:#F59E0B;flex-shrink:0;border:0;padding:0;cursor:pointer}
+  .dt .pin:hover{background:#B45309}
+  .dt .spacer{width:9px}
+  .dt.fixed input{color:#92400E;font-weight:700}
+  .dt.ro input{color:#94A3B8;cursor:default}
+  .float{font-size:9px;font-weight:700;padding:1px 4px;border-radius:2px;background:#F1F5F9;color:#64748B;flex-shrink:0}
+  .float.crit{background:#FEF2F2;color:#B91C1C}
+  .float.wide{background:#ECFDF5;color:#047857}
+
+  /* bars */
+  .bar{position:absolute;top:7px;height:19px;border-radius:2px;border:1px solid;display:flex;align-items:center;padding:0 5px;overflow:hidden;cursor:grab;z-index:2}
+  .bar .lbl{font-size:9px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
+  .bar.pre{background:var(--pre-bar);border-color:#C4B5FD;color:#5B21B6}
+  .bar.con{background:var(--con-bar);border-color:#93C5FD;color:#1E40AF}
+  .bar.clo{background:var(--clo-bar);border-color:#6EE7B7;color:#047857}
+  .bar.done{background:#E2E8F0;border-color:#CBD5E1;color:#64748B}
+  .bar.blocked{background:#FEE2E2;border-color:#FCA5A5;color:#B91C1C}
+  .bar .grip{position:absolute;right:0;top:0;height:100%;width:7px;cursor:e-resize;background:linear-gradient(90deg,transparent,rgba(0,0,0,.07))}
+  .bar.mile{height:13px;width:13px!important;min-width:13px;top:10px;transform:rotate(45deg);border-radius:1px;background:#475569;border-color:#1E293B;padding:0}
+  .bar.mile .lbl,.bar.mile .grip{display:none}
+  .gateflag{position:absolute;top:5px;font-size:10px;z-index:3;pointer-events:none}
+  .todaymark{position:absolute;top:0;bottom:0;border-left:1px solid #2563EB;z-index:3;pointer-events:none}
+  .todaymark span{position:absolute;top:1px;left:3px;font-size:8px;font-weight:800;color:#2563EB;letter-spacing:.04em}
+  .we{position:absolute;top:0;bottom:0;background:#F8FAFC;z-index:0}
+  .wk{position:absolute;top:0;bottom:0;border-left:1px solid #EFF3F8;z-index:0}
+  .wk.s{border-left-color:#DDE5EE}
+  .tbar{position:absolute;top:0;bottom:0;width:1px;background:var(--blue);opacity:.5;z-index:1}
+  .tbar:after{content:none}
+  .drvline{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed #64748B;z-index:1}
+  .drvline span{position:absolute;top:2px;left:3px;font-size:8px;font-weight:700;color:#475569;white-space:nowrap}
+  .drvline.d2{border-left-color:#0F766E}
+  .drvline.d2 span{color:#0F766E}
+  .bar.ghostpos{position:absolute;top:6px;height:21px;border:1px dashed #475569;background:rgba(148,163,184,.14);border-radius:2px;pointer-events:none;z-index:1}
+  .bar.dim{opacity:.25}
+  .bar.mile:before{content:"";position:absolute;inset:-8px}
+  .bar.ghost{position:absolute;top:12px;height:8px;background:#E2E8F0;border:0;border-radius:1px;z-index:1;pointer-events:none;opacity:.9}
+  .tick{position:absolute;top:0;bottom:0;border-left:1px solid var(--line);font-size:9px;color:var(--muted);display:flex;align-items:flex-end;padding:0 0 4px 4px;font-weight:600;white-space:nowrap}
+  .tick.m{top:0;height:17px;align-items:center;padding-bottom:0;color:#475569;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-left-color:#CBD5E1}
+
+  /* editor */
+  .editor{display:none;background:#F8FAFF;border-bottom:1px solid #DBEAFE}
+  .editor.open{display:flex}
+  .editor .cells{background:#F8FAFF;border-right-color:#DBEAFE;flex-direction:column;align-items:flex-start;gap:2px;padding:7px 10px}
+  .editor .track{background:#F8FAFF;padding:7px 10px;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+  .e1{font-size:10.5px;font-weight:700}
+  .e2{font-size:9px;color:#64748B}
+  .ec{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);white-space:nowrap}
+  .ec input[type=number]{width:44px}
+  .ec input,.ec select{border:1px solid #BFDBFE;background:#fff;padding:2px 4px;font-size:10px;font-weight:600;border-radius:2px}
+  .ec select{max-width:180px}
+  .afterlist{display:flex;gap:4px;flex-wrap:wrap;max-width:420px}
+  .at{font-size:9px;padding:1px 5px;border:1px solid #CBD5E1;border-radius:2px;background:#fff;color:#475569}
+  .at.on{border-color:var(--blue);background:#EFF6FF;color:#1D4ED8;font-weight:700}
+  .del{color:var(--bad);font-size:9.5px;font-weight:700;margin-left:auto}
+  .del:hover{text-decoration:underline}
+  .den{background:#F1F5F9;border:1px solid var(--line2);padding:1px 5px;border-radius:2px;font-weight:700;font-size:10px}
+
+  .toast{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#0F172A;color:#fff;padding:7px 12px;border-radius:3px;font-size:11px;display:flex;gap:10px;align-items:center;z-index:60;box-shadow:0 6px 20px rgba(15,23,42,.25)}
+  .toast b{color:#93C5FD}
+  .toast button{color:#93C5FD;font-weight:700;text-decoration:underline}
+  .legend{display:flex;gap:14px;align-items:center;padding:6px 16px;border-top:1px solid var(--line);font-size:9.5px;color:var(--muted);background:#FCFDFE;flex-wrap:wrap}
+  .legend i{display:inline-block;width:9px;height:9px;border-radius:1px;margin-right:4px;vertical-align:-1px;border:1px solid}
+
+  /* narrow panes (the in-app preview) — keep the timeline visible */
+  @media (max-width:760px){
+    :root{--left:236px}
+    .who{display:none}
+    .dt{display:flex;align-items:center;gap:2px;flex-shrink:0;position:relative}
+  .dt input{border:0;border-bottom:1px solid transparent;background:transparent;padding:1px 0;font-size:10px;font-weight:600;color:#334155;width:76px;font-variant-numeric:tabular-nums;cursor:pointer}
+  .dt input:hover{border-bottom-color:#CBD5E1}
+  .dt input:focus{border-bottom-color:var(--blue);outline:none}
+  .dt .pin{width:9px;height:9px;border-radius:50%;background:#F59E0B;flex-shrink:0;border:0;padding:0;cursor:pointer}
+  .dt .pin:hover{background:#B45309}
+  .dt .spacer{width:9px}
+  .dt.fixed input{color:#92400E;font-weight:700}
+  .dt.ro input{color:#94A3B8;cursor:default}
+  .float{font-size:8.5px;padding:0 3px}
+    .sub{font-size:8.5px}
+    .drvbar{gap:6px;padding:7px 10px}
+    .dcard{min-width:0;flex:1;padding:6px 8px}
+    .dcard input{font-size:12.5px}
+    .dw{display:none}
+    .fin{margin-left:0}
+    .tplbar{padding:6px 12px;gap:6px}
+    .chip .k{display:none}
+    .banner{font-size:10.5px}
+  }
+
+  /* v3: group header controls */
+  .gctl{display:flex;align-items:center;gap:4px;font-size:9px;color:#94A3B8;padding-left:14px;min-width:0}
+  .gctl b{color:#475569;font-weight:700}
+  .gctl input[type=date]{border:0;background:transparent;padding:0;font-size:10px;font-weight:700;color:#334155;width:108px;cursor:pointer}
+  .gctl input[type=date]:hover{text-decoration:underline}
+  .gctl select{border:0;background:transparent;padding:0;font-size:10px;font-weight:600;color:#334155;max-width:200px;cursor:pointer}
+  .gtag2{font-size:9px;color:#94A3B8;margin-left:6px}
+  .mode{font-size:8px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:1px 4px;border-radius:2px;margin-left:6px}
+  .mode.fwd{background:#EEF2FF;color:#4338CA}
+  .mode.bwd{background:#F0FDFA;color:#0F766E}
+  .bar.temp{background:#FEF3C7;border-color:#FCD34D;color:#92400E}
+</style>
+<body>
+<div class="app">
+  <div class="topbar">
+    <div class="brand">GRUV <span>Plan</span></div>
+    <div class="crumb"><span>266674</span><b>18th floor bathrooms · sample job</b></div>
+    <div class="spacer"></div>
+    <button class="btn ghost" id="sortBtn">Sort rows by date</button>
+    <button class="btn ghost" id="undoBtn">Undo</button>
+    <button class="btn" id="runBtn">What's late</button>
+  </div>
+
+  <div class="drvbar">
+    <div class="dcard start">
+      <span class="dl">Job starts · sales handoff</span>
+      <input type="date" id="dHandoff">
+      <span class="dw">preconstruction runs forward from here</span>
+    </div>
+    <div class="dcard gc">
+      <span class="dl">Turnover · from the GC</span>
+      <input type="date" id="dTurnover">
+      <span class="dw">closeout is fitted in before this</span>
+    </div>
+    <div class="fin">
+      <span class="dl">Job finish</span>
+      <b id="jobFinish">—</b>
+      <span class="dw" id="jobFinishWhy"></span>
+    </div>
+  </div>
+
+  <div class="tplbar">
+    <span style="font-size:10.5px;color:#475569">
+      <b style="color:#334155">Rows are for reading. The links decide time.</b>
+      A group with a date is back-calculated from it; a group linked to another group marches after it.
+    </span>
+    <span style="margin-left:auto;font-size:10px;color:#94A3B8" id="prog"></span>
+  </div>
+
+  <div id="banners"></div>
+  <div class="gridwrap" id="wrap"><div class="grid" id="grid"></div></div>
+
+  <div class="legend">
+    <span><i style="background:#EDE9FE;border-color:#C4B5FD"></i>preconstruction</span>
+    <span><i style="background:#FEF3C7;border-color:#FCD34D"></i>temporary</span>
+    <span><i style="background:#DBEAFE;border-color:#93C5FD"></i>install</span>
+    <span><i style="background:#D1FAE5;border-color:#6EE7B7"></i>closeout</span>
+    <span><i style="background:#E2E8F0;border-color:#CBD5E1"></i>complete</span>
+    <span style="margin-left:auto">drag a bar · everything downstream previews before you let go</span>
+  </div>
+</div>
+<div id="toasts"></div>
+
+<script>
+/* ============================================================ dates */
+const D = s => {const [y,m,d]=s.split('-').map(Number); return new Date(y,m-1,d);};
+const ISO = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const isW = d => d.getDay() !== 0 && d.getDay() !== 6;
+function addWD(s,n){const d=D(s);let c=0;if(n>=0){while(c<n){d.setDate(d.getDate()+1);if(isW(d))c++;}}else{while(c>n){d.setDate(d.getDate()-1);if(isW(d))c--;}}return ISO(d);}
+function addCal(s,n){const d=D(s);d.setDate(d.getDate()+n);return ISO(d);}
+const dayDiff=(a,b)=>Math.round((D(b)-D(a))/864e5);
+function workDays(a,b){ if(b<a) return -workDays(b,a); let d=D(a), n=0; while(d<D(b)){d.setDate(d.getDate()+1);if(isW(d))n++;} return n; }
+const endOf=(s,days)=>days<=1?s:addWD(s,days-1);
+const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmt=s=>{const d=D(s);return `${M[d.getMonth()]} ${d.getDate()}`;};
+const fmtY=s=>{const d=D(s);return `${M[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`;};
+
+/* ============================================================ people */
+const PEOPLE={nick:{n:'Nick M.',i:'NM',c:'#0068FF'},pete:{n:'Pete M.',i:'PM',c:'#B45309'},
+  marcy:{n:'Marcy L.',i:'ML',c:'#7C3AED'},dave:{n:'Dave R.',i:'DR',c:'#0891B2'},
+  luis:{n:'Luis A.',i:'LA',c:'#DB2777'},sam:{n:'Sam K.',i:'SK',c:'#059669'}};
+const POOLS={field:{n:'Field',i:'3X',c:'#0F766E'},shop:{n:'Shop',i:'SH',c:'#7C3AED'},
+  review:{n:'Review',i:'RV',c:'#64748B'},purchasing:{n:'Purchasing',i:'PU',c:'#B45309'}};
+const who=k=>PEOPLE[k]?{...PEOPLE[k]}:(POOLS[k]||{n:'—',i:'?',c:'#94A3B8'});
+
+/* ============================================================ the job, as task groups */
+const TEMP=[
+  {n:'Temp layout',   h:8,  crew:1, who:'marcy'},
+  {n:'Temp install',  h:24, crew:2, who:'field'},
+  {n:'Temp test',     h:4,  crew:1, who:'dave'},
+];
+const INSTALL_FAB=[
+  {n:'Install drawings',   h:24, crew:2, who:'marcy'},
+  {n:'Material takeoff',   h:16, crew:1, who:'nick'},
+  {n:'Material release',   h:8,  crew:1, who:'purchasing'},
+  {n:'Material delivered', wait:15, who:'purchasing', mile:true, note:'lead time'},
+  {n:'Fabrication',        h:60, crew:3, who:'shop'},
+  {n:'Demo existing',      h:16, crew:2, who:'field'},
+  {n:'Install',            h:120, crew:3, who:'field'},
+];
+const INSTALL_NOFAB=[
+  {n:'Install drawings',   h:24, crew:2, who:'marcy'},
+  {n:'Material takeoff',   h:16, crew:1, who:'nick'},
+  {n:'Material release',   h:8,  crew:1, who:'purchasing'},
+  {n:'Material delivered', wait:12, who:'purchasing', mile:true},
+  {n:'Install',            h:120, crew:3, who:'field'},
+];
+const CLEAN=[
+  {n:'Final inspection & test papers', wait:1, who:'dave', gate:true},
+  {n:'Field as-builts',     h:16, crew:1, who:'sam'},
+  {n:'Record drawings',     h:8,  crew:1, who:'marcy'},
+  {n:'Compile documents',   h:8,  crew:1, who:'pete'},
+  {n:'Digital package',     h:4,  crew:1, who:'pete'},
+  {n:'Final billing',       h:8,  crew:1, who:'nick'},
+  {n:'Project closeout',    wait:0, mile:true, who:'nick'},
+];
+
+const PLAN={
+  pre:{phase:'pre', name:'Preconstruction · plan review', mode:'fwd', root:'handoff', tasks:[
+    {n:'Sales handoff',        wait:0,  mile:true, who:'nick'},
+    {n:'Design drawings',      h:40, crew:2, who:'marcy', after:['Sales handoff']},
+    {n:'Submittal for review', h:4,  crew:1, who:'pete',  after:['Design drawings']},
+    {n:'State review',         wait:14, who:'review', after:['Submittal for review']},
+    {n:'AHJ review',           wait:14, who:'review', after:['State review']},
+    {n:'FM insurance review',  wait:7,  who:'review', after:['Design drawings'], note:'runs parallel'},
+    {n:'Permit issued',        wait:0,  mile:true, gate:true, who:'pete', after:['AHJ review','FM insurance review']},
+  ]},
+  t1:{phase:'con', kind:'temp', name:'Area 1 · temporary uprights', mode:'fwd', tasks:TEMP},
+  t2:{phase:'con', kind:'temp', name:'Area 2 · temporary uprights', mode:'fwd', afterGroup:'t1', tasks:TEMP},
+  t3:{phase:'con', kind:'temp', name:'Area 3 · temporary uprights', mode:'fwd', afterGroup:'t2', tasks:TEMP},
+  t4:{phase:'con', kind:'temp', name:'Area 4 · temporary uprights', mode:'fwd', afterGroup:'t3', tasks:TEMP},
+  i1:{phase:'con', kind:'install', name:'Area 1 · install with fabrication', mode:'bwd', anchorPoint:'start', tasks:INSTALL_FAB},
+  i2:{phase:'con', kind:'install', name:'Area 2 · install, no fabrication', mode:'bwd', anchorPoint:'start', tasks:INSTALL_NOFAB},
+  i3:{phase:'con', kind:'install', name:'Area 3 · install, no fabrication', mode:'bwd', anchorPoint:'start', tasks:INSTALL_NOFAB},
+  i4:{phase:'con', kind:'install', name:'Area 4 · install, no fabrication', mode:'bwd', anchorPoint:'start', tasks:INSTALL_NOFAB},
+  clo:{phase:'clo', name:'Closeout', mode:'bwd', anchorPoint:'end', tasks:CLEAN},
+};
+
+const state={
+  handoff:'2027-03-01', turnover:'2027-09-15',
+  gdate:{t1:'2027-04-05', t2:'2027-04-12', t3:'2027-04-19', t4:'2027-04-26', i1:'2027-05-17', i2:'2027-05-26', i3:'2027-06-16', i4:'2027-06-07'},
+  order:['t1','t2','t3','t4','i1','i2','i3','i4'],
+  sorted:false,
+  override:{},
+  done:{'pre:0':true,'pre:1':true,'pre:2':true,'pre:3':true},
+  collapsed:{t2:true,t3:true,t4:true,i2:true,i3:true,i4:true},
+  sel:null, undo:[]
+};
+const TODAY='2027-04-20';
+
+function durOf(t){ if(t.wait!==undefined) return t.wait; return Math.max(1, Math.ceil(t.h/(t.crew*8))); }
+const $=id=>document.getElementById(id);
+
+/* ============================================================ build + solve */
+function build(){
+  const tasks=[];
+  for(const gid of Object.keys(PLAN)){
+    PLAN[gid].tasks.forEach((t,i)=>{
+      const id=gid+':'+i, o=state.override[id]||{};
+      const task={id,gid,idx:i,name:o.name||t.n,
+        wait:(o.wait!==undefined?o.wait:t.wait),
+        h:(o.h!==undefined?o.h:t.h),
+        crew:(o.crew!==undefined?o.crew:t.crew),
+        who:o.who||t.who, gate:!!t.gate, mile:!!t.mile, note:t.note,
+        lag:(o.lag||0), after:[]};
+      task.days=durOf(task);
+      tasks.push(task);
+    });
+  }
+  const find=(gid,name)=>{ const j=PLAN[gid].tasks.findIndex(x=>x.n===name); return j>=0?gid+':'+j:null; };
+  for(const gid of Object.keys(PLAN)){
+    PLAN[gid].tasks.forEach((t,i)=>{
+      const task=tasks.find(x=>x.id===gid+':'+i);
+      if(t.after) task.after=t.after.map(n=>find(gid,n)).filter(Boolean);
+      else if(i>0) task.after=[gid+':'+(i-1)];
+      const o=state.override[task.id];
+      if(o&&o.after) task.after=o.after.slice();
+    });
+    if(PLAN[gid].afterGroup){
+      const first=tasks.find(x=>x.id===gid+':0');
+      const p=PLAN[PLAN[gid].afterGroup];
+      if(first) first.after=[PLAN[gid].afterGroup+':'+(p.tasks.length-1)];
+    }
+  }
+  return tasks;
+}
+
+function solve(){
+  const tasks=build();
+  const byId=Object.fromEntries(tasks.map(t=>[t.id,t]));
+  const res={dates:{},float:{},gStart:{},gEnd:{}};
+
+  /* forward: precon + temporary groups */
+  const fwd=tasks.filter(t=>PLAN[t.gid].mode==='fwd');
+  const order=[],seen={};
+  const visit=(t,stack)=>{
+    if(seen[t.id]) return; if(stack[t.id]) return; stack[t.id]=1;
+    t.after.forEach(id=>{ const p=byId[id]; if(p&&PLAN[p.gid].mode==='fwd') visit(p,stack); });
+    delete stack[t.id]; seen[t.id]=1; order.push(t);
+  };
+  fwd.forEach(t=>visit(t,{}));
+  order.forEach(t=>{
+    let start;
+    const pin=state.override[t.id]&&state.override[t.id].pin;
+    if(pin){ start=pin; }
+    else if(!t.after.length){
+      const g=PLAN[t.gid];
+      start=g.root==='handoff'?state.handoff:(state.gdate[t.gid]||state.handoff);
+    } else {
+      const ends=t.after.map(id=>res.dates[id]?res.dates[id].end:null).filter(Boolean).sort();
+      start=addWD(ends[ends.length-1],1+t.lag);
+    }
+    res.dates[t.id]={start,end:endOf(start,t.days)};
+  });
+
+  /* backward: install + closeout, each from its own date */
+  for(const gid of Object.keys(PLAN)){
+    const g=PLAN[gid]; if(g.mode!=='bwd') continue;
+    const list=tasks.filter(t=>t.gid===gid);
+    const succ={}; list.forEach(t=>t.after.forEach(id=>{ (succ[id]=succ[id]||[]).push(t.id); }));
+    const anchorDate = (gid==='clo') ? state.turnover : state.gdate[gid];
+    [...list].reverse().forEach(t=>{
+      const s=succ[t.id]||[];
+      let start,end;
+      const pin=state.override[t.id]&&state.override[t.id].pin;
+      if(pin){ start=pin; end=endOf(start,t.days); res.dates[t.id]={start,end}; return; }
+      if(!s.length){
+        if(g.anchorPoint==='end'){ end=anchorDate; start=addWD(end,-(t.days-1)); }
+        else { start=anchorDate; end=endOf(start,t.days); }
+      } else {
+        const nx=byId[s[0]];
+        end=addWD(res.dates[s[0]].start,-(1+(nx.lag||0)));
+        start=addWD(end,-(t.days-1));
+      }
+      res.dates[t.id]={start,end};
+    });
+  }
+
+  /* group extents */
+  for(const gid of Object.keys(PLAN)){
+    const ds=tasks.filter(t=>t.gid===gid).map(t=>res.dates[t.id]);
+    res.gStart[gid]=ds.map(d=>d.start).sort()[0];
+    res.gEnd[gid]=ds.map(d=>d.end).sort().slice(-1)[0];
+  }
+
+  /* permit deadline = earliest install chain start */
+  const preTasks=tasks.filter(t=>t.gid==='pre');
+  const permit=preTasks[preTasks.length-1];
+  res.permit=permit; res.permitEnd=res.dates[permit.id].end;
+  const chainStarts=state.order.filter(g=>PLAN[g].kind==='install').map(g=>res.gStart[g]).sort();
+  const deadline=chainStarts[0];
+  res.deadline=deadline;
+  const needStart=addWD(res.permitEnd,1);
+  if(deadline<needStart) res.conflict={short:workDays(deadline,needStart),deadline,permitEnd:res.permitEnd,needStart};
+
+  /* float on precon against that deadline */
+  const succ={}; preTasks.forEach(t=>t.after.forEach(id=>{ (succ[id]=succ[id]||[]).push(t.id); }));
+  const latest={};
+  [...preTasks].reverse().forEach(t=>{
+    const s=succ[t.id]||[];
+    let end;
+    if(!s.length) end=addWD(deadline,-1);
+    else { const nx=byId[s[0]]; end=addWD(latest[s[0]].start,-(1+(nx.lag||0))); }
+    latest[t.id]={end,start:addWD(end,-(t.days-1))};
+    res.float[t.id]=Math.max(0,workDays(res.dates[t.id].end,end));
+  });
+
+  /* gate: cannot install without the permit */
+  if(res.permitEnd>state.gdate.i1) res.gateBlock={permitEnd:res.permitEnd, install:state.gdate.i1};
+  /* closeout window */
+  const conFinish=state.order.filter(g=>PLAN[g].kind==='install').map(g=>res.gEnd[g]).sort().slice(-1)[0];
+  res.conFinish=conFinish;
+  const cloStart=res.gStart.clo;
+  if(conFinish>=cloStart) res.cloConflict={cloStart,short:workDays(cloStart,addWD(conFinish,1))};
+
+  res.tasks=tasks; res.byId=byId;
+  return res;
+}
+
+/* ============================================================ render */
+let S=null, WIN=null;
+function window_range(){
+  const all=[];
+  Object.values(S.dates).forEach(d=>{ all.push(d.start); all.push(d.end); });
+  all.push(state.handoff, state.turnover, TODAY);
+  all.sort();
+  const first=D(all[0]); first.setDate(first.getDate()-((first.getDay()+6)%7)-7);
+  const last=D(all[all.length-1]); last.setDate(last.getDate()+14);
+  return {start:ISO(first), days:Math.max(70, dayDiff(ISO(first),ISO(last)))};
+}
+const conOrder=()=> state.sorted ? [...state.order].sort((a,b)=> S.gStart[a]<S.gStart[b]?-1:1) : state.order;
+
+function render(){
+  S=solve(); WIN=window_range();
+  const W=WIN.start, N=WIN.days, pos=d=>dayDiff(W,d)/N*100;
+
+  $('jobFinish').textContent=fmtY(state.turnover);
+  $('jobFinishWhy').textContent=workDays(state.handoff,state.turnover)+' working days after handoff';
+
+  /* banners */
+  let b='';
+  if(S.conflict){
+    b+=`<div class="banner"><span><b>Preconstruction is ${S.conflict.short} working days short.</b>
+      The permit lands ${fmt(S.conflict.permitEnd)}, but Area 1's install chain has to start ${fmt(S.conflict.deadline)} to hit its install date.
+      Push Area 1 ${S.conflict.short} days later, or pull a review in.</span>
+      <button class="btn" id="fixBtn">Push Area 1 to ${fmt(addWD(state.gdate.i1,S.conflict.short))}</button></div>`;
+  }
+  if(S.cloConflict){
+    b+=`<div class="banner bad"><span><b>Installation runs past the closeout window.</b> The last area finishes ${fmt(S.conFinish)}, but closeout must start ${fmt(S.cloConflict.cloStart)} to make turnover.</span>
+      <button class="btn" id="fix3Btn">Push turnover to ${fmt(addWD(state.turnover,S.cloConflict.short))}</button></div>`;
+  }
+  if(S.gateBlock){
+    b+=`<div class="banner bad"><span><b>Area 1 is gated.</b> The permit is issued ${fmt(S.gateBlock.permitEnd)} — after Area 1 is dated to install ${fmt(S.gateBlock.install)}. It cannot be started.</span></div>`;
+  }
+  if(!b) b=`<div class="banner" style="background:#F0FDF4;border-bottom-color:#BBF7D0;color:#166534"><span><b>On track.</b> Permit ${fmt(S.permitEnd)} · first install ${fmt(S.deadline)} · turnover ${fmt(state.turnover)}.</span></div>`;
+  $('banners').innerHTML=b;
+  const prog=document.getElementById('prog');
+  if(prog) prog.textContent=Object.keys(state.done).length+' of '+S.tasks.length+' complete';
+
+  let h='';
+  h+=`<div class="hrow"><div class="cells">
+      <span class="hlab" style="flex:1">Task</span>
+      <span class="hlab" style="width:87px;text-align:center">Start</span>
+      <span class="hlab" style="width:76px;text-align:center">Finish</span>
+      <span style="width:15px"></span>
+    </div><div class="track">`;
+  let mc=new Date(D(W).getFullYear(),D(W).getMonth(),1);
+  const endMs=D(W).getTime()+N*864e5;
+  while(mc.getTime()<endMs){ if(mc>=D(W)) h+=`<div class="tick m" style="left:${pos(ISO(mc))}%">${M[mc.getMonth()]} ${String(mc.getFullYear()).slice(2)}</div>`; mc=new Date(mc.getFullYear(),mc.getMonth()+1,1); }
+  let wk=D(W),i=0;
+  while(dayDiff(W,ISO(wk))<N){ if(i%2===0) h+=`<div class="tick" style="left:${pos(ISO(wk))}%">${fmt(ISO(wk))}</div>`; wk=D(addCal(ISO(wk),7)); i++; }
+  if(TODAY>=W&&dayDiff(W,TODAY)<=N) h+=`<div class="todaymark" style="left:${pos(TODAY)}%"><span>today</span></div>`;
+  h+=`</div></div>`;
+
+  h+=phaseRow('PRE', 'PRECONSTRUCTION');
+  h+=groupRow('pre',pos);
+  if(!state.collapsed.pre) S.tasks.filter(t=>t.gid==='pre').forEach(t=> h+=taskRow(t,pos));
+
+  h+=phaseRow('CON','CONSTRUCTION');
+  conOrder().forEach(gid=>{
+    h+=groupRow(gid,pos);
+    if(!state.collapsed[gid]) S.tasks.filter(t=>t.gid===gid).forEach(t=> h+=taskRow(t,pos));
+  });
+
+  h+=phaseRow('CLO','CLOSEOUT');
+  h+=groupRow('clo',pos);
+  if(!state.collapsed.clo) S.tasks.filter(t=>t.gid==='clo').forEach(t=> h+=taskRow(t,pos));
+
+  $('grid').innerHTML=h;
+  bind();
+}
+
+function phaseRow(k,label){
+  const color = k==='PRE'?'#6D28D9':k==='CON'?'#1D4ED8':'#047857';
+  const gids = k==='PRE'?['pre']:k==='CLO'?['clo']:state.order;
+  const tasks = S.tasks.filter(t=>gids.includes(t.gid));
+  const done = tasks.filter(t=>state.done[t.id]).length;
+  return `<div class="phase"><div class="cells"><span class="pname" style="color:${color}">${label}</span>
+    <span class="pcount" style="margin-left:auto">${done}/${tasks.length}</span></div>
+    <div class="track"><div style="position:absolute;left:0;right:0;top:14px;height:2px;background:#E8EDF4"></div></div></div>`;
+}
+
+function groupRow(gid,pos){
+  const g=PLAN[gid], open=!state.collapsed[gid];
+  const s=S.gStart[gid], e=S.gEnd[gid];
+  let ctl='';
+  if(gid==='pre') ctl=`<span>runs forward from the sales handoff</span>`;
+  else if(gid==='clo') ctl=`<span>fitted before <b>${fmt(state.turnover)}</b></span>`;
+  else if(g.mode==='bwd') ctl=`<span>install starts <input type="date" data-gdate="${gid}" value="${state.gdate[gid]}"></span>`;
+  else if(gid==='t1') ctl=`<span>starts <input type="date" data-gdate="${gid}" value="${state.gdate[gid]}"></span>`;
+  else {
+    const others=Object.keys(PLAN).filter(x=>PLAN[x].mode==='fwd'&&x!==gid&&PLAN[x].phase!=='clo');
+    ctl=`<span>marches after <select data-glink="${gid}"><option value="" ${!g.afterGroup?'selected':''}>— its own date —</option>${others.map(o=>`<option value="${o}" ${g.afterGroup===o?'selected':''}>${PLAN[o].name}</option>`).join('')}</select></span>`
+      + (g.afterGroup ? '' : ` <span>· starts <input type="date" data-gdate="${gid}" value="${state.gdate[gid]}"></span>`);
+  }
+  const tint = g.kind==='temp'?'background:#FFFDF5':'';
+  const barCls = g.kind==='temp'?'#FCD34D':'#93C5FD';
+  return `<div class="group" data-group="${gid}" style="${tint}"><div class="cells">
+      <div class="gline1"><span class="caret">${open?'▼':'▶'}</span><span class="gname">${g.name}</span></div>
+      <div class="gctl">${ctl}</div>
+    </div>
+    <div class="track" data-gdrag="${gid}" style="cursor:grab" title="drag to move this whole group">${open?summaryTicks(s,e,pos):summaryBar(s,e,pos,barCls)}</div></div>`;
+}
+function summaryTicks(s,e,pos){
+  const l=pos(s), r=pos(addCal(e,1));
+  return `<div style="position:absolute;left:${l}%;width:${Math.max(0.3,r-l)}%;top:11px;height:6px;background:#E2E8F0;border-radius:1px"></div>`;
+}
+function summaryBar(s,e,pos,color){
+  const l=pos(s), r=pos(addCal(e,1));
+  return `<div style="position:absolute;left:${l}%;width:${Math.max(0.35,r-l)}%;top:10px;height:8px;background:${color};border-radius:2px;opacity:.85"></div>`;
+}
+
+function taskRow(t,pos){
+  const d=S.dates[t.id], done=!!state.done[t.id], w=who(t.who);
+  let dd=d;
+  if(drag&&drag.mode==='move'&&drag.delta&&drag.aff&&drag.aff.includes(t.id))
+    dd={start:addWD(d.start,drag.delta), end:addWD(d.end,drag.delta)};
+  const left=pos(d.start), right=pos(addCal(d.end,1));
+  const width=Math.max(0.35,right-left);
+  const gridW=$('grid').clientWidth||1000;
+  const showLbl=(width/100*gridW)>Math.max(54,t.name.length*4.6);
+  const blocked=!!(t.gate&&S.gateBlock);
+  const late=!done&&d.end<TODAY;
+  const kind=PLAN[t.gid].kind;
+  const fl=S.float[t.id];
+  const pin=state.override[t.id]&&state.override[t.id].pin;
+  const bwd=PLAN[t.gid].mode==='bwd';
+  const preds=(t.after||[]).map(id=>S.byId[id]?S.byId[id].name:null).filter(Boolean);
+  const timing = pin ? 'fixed date'
+    : bwd ? 'pulled back from install'
+    : preds.length ? 'after '+(preds[0].length>16?preds[0].slice(0,15)+'…':preds[0])+(preds.length>1?' +'+(preds.length-1):'')
+    : 'group start';
+  const sub=t.wait!==undefined?(t.wait===0?'milestone':'waiting '+t.wait+'d'):`${t.h}h ÷ ${t.crew} crew = ${t.days}d`;
+  const floatTxt = fl===undefined?'':` · ${fl===0?'critical':fl+'d float'}`;
+  const cls=['bar',t.gid==='pre'?'pre':kind==='temp'?'temp':t.gid==='clo'?'clo':'con',
+    done?'done':'',blocked?'blocked':'',late?'late':'',t.mile?'mile':''].join(' ');
+  let ghostPos='',dim='';
+  if(drag&&drag.mode==='move'&&drag.delta&&drag.aff){
+    if(drag.aff.includes(t.id)) ghostPos=`<div class="bar ghostpos" style="left:${left+drag.delta/WIN.days*100}%;width:${width}%"></div>`;
+    else dim='dim';
+  }
+  return `<div class="row ${state.sel===t.id?'sel':''} ${done?'done':''} ${late?'late':''}" data-task="${t.id}">
+    <div class="cells">
+      <button class="chk ${done?'on':''}" data-done="${t.id}">${done?'✓':''}</button>
+      <div style="min-width:0;flex:1">
+        <div class="tname" data-open="${t.id}">${t.name}${t.gate?' <span style="color:#DC2626">⚑</span>':''}</div>
+        <div class="sub">${timing} · ${sub}${floatTxt}</div>
+      </div>
+      <span class="dt ${pin?'fixed':''}">
+        ${pin?`<button class="pin" data-unpin="${t.id}" title="fixed date — click to follow its link again"></button>`:'<span class="spacer"></span>'}
+        <input type="date" data-pin="${t.id}" data-which="start" value="${dd.start}" title="start · type or pick a date to fix it">
+      </span>
+      <span class="dt ${pin?'fixed':'ro'}">
+        <input type="date" data-pin="${t.id}" data-which="end" value="${dd.end}" title="finish">
+      </span>
+      <span class="who"><span class="av" style="background:${w.c}">${w.i}</span></span>
+    </div>
+    <div class="track" data-track="${t.id}">${bg(pos)}${todayLine(pos)}${ghostPos}
+      <div class="${cls} ${dim}" data-bar="${t.id}" style="left:${left}%;width:${width}%" title="${t.name} · ${fmt(d.start)}–${fmt(d.end)}">
+        ${showLbl&&!t.mile?`<span class="lbl">${t.name}</span>`:''}${!t.mile?`<span class="grip" data-grip="${t.id}"></span>`:''}
+      </div></div></div>
+    ${editorRow(t,d)}`;
+}
+function bg(pos){
+  let s=''; let d=D(WIN.start);
+  for(let i=0;i<WIN.days;i++){
+    const iso=ISO(d);
+    if(!isW(d)) s+=`<div class="we" style="left:${pos(iso)}%;width:${100/WIN.days}%"></div>`;
+    if(d.getDay()===1) s+=`<div class="wk ${i%14===0?'s':''}" style="left:${pos(iso)}%"></div>`;
+    d.setDate(d.getDate()+1);
+  }
+  return s;
+}
+function todayLine(pos){
+  if(TODAY<WIN.start||dayDiff(WIN.start,TODAY)>WIN.days) return '';
+  return `<div class="tbar" style="left:${pos(TODAY)}%"></div>`;
+}
+function editorRow(t,d){
+  if(state.sel!==t.id) return '';
+  const sib=S.tasks.filter(x=>x.gid===t.gid&&x.id!==t.id);
+  const afters=sib.map(x=>`<button class="at ${(t.after||[]).includes(x.id)?'on':''}" data-after="${t.id}" data-target="${x.id}">${x.name.length>18?x.name.slice(0,17)+'…':x.name}</button>`).join('');
+  const people=Object.entries({...PEOPLE,...POOLS}).map(([k,p])=>`<option value="${k}" ${t.who===k?'selected':''}>${p.n}</option>`).join('');
+  return `<div class="editor open" data-editor="${t.id}">
+    <div class="cells"><div class="e1">Edit task</div><div class="e2">${fmt(d.start)} → ${fmt(d.end)}${t.wait===undefined?` · ${t.days} working days`:''}</div></div>
+    <div class="track">
+      ${t.wait===undefined?`<span class="ec">Hours <input type="number" data-set="h" data-id="${t.id}" value="${t.h}" min="0" step="4"></span>
+        <span class="ec">Crew <input type="number" data-set="crew" data-id="${t.id}" value="${t.crew}" min="1" max="20"></span>
+        <span class="ec"><span class="den">${t.days}d</span></span>`
+      :`<span class="ec">Waiting <input type="number" data-set="wait" data-id="${t.id}" value="${t.wait}" min="0" max="90"> days</span>`}
+      <span class="ec">Who <select data-set="who" data-id="${t.id}">${people}</select></span>
+      <span class="ec">Gap <input type="number" data-set="lag" data-id="${t.id}" value="${t.lag||0}" min="-60" max="120" style="width:44px"> d</span>
+      <span class="ec" style="flex-basis:100%">Starts after <span class="afterlist">${afters||'<i style="font-size:9px;color:#94A3B8">its group date</i>'}</span></span>
+    </div></div>`;
+}
+
+/* ============================================================ interactions */
+function snap(){
+  state.undo.push(JSON.stringify({handoff:state.handoff,turnover:state.turnover,gdate:state.gdate,
+    order:state.order,sorted:state.sorted,override:state.override,done:state.done}));
+  if(state.undo.length>30) state.undo.shift();
+}
+function undo(){
+  const s=state.undo.pop(); if(!s) return toast('Nothing to undo');
+  Object.assign(state,JSON.parse(s));
+  $('dHandoff').value=state.handoff; $('dTurnover').value=state.turnover;
+  render(); toast('Undone');
+}
+function findTask(id){ return S.byId[id]; }
+function descendants(id){
+  const out=[]; let frontier=[id];
+  while(frontier.length){
+    const next=[];
+    S.tasks.forEach(t=>{ if(t.after.some(a=>frontier.includes(a))){ out.push(t.id); next.push(t.id); } });
+    frontier=next;
+  }
+  return out;
+}
+
+function bind(){
+  document.querySelectorAll('[data-group]').forEach(el=>el.onclick=e=>{
+    if(e.target.closest('input,select')) return;
+    const k=el.dataset.group; state.collapsed[k]=!state.collapsed[k]; render();
+  });
+  document.querySelectorAll('[data-open]').forEach(el=>el.onclick=e=>{ e.stopPropagation();
+    state.sel=state.sel===el.dataset.open?null:el.dataset.open; render(); });
+  document.querySelectorAll('[data-done]').forEach(el=>el.onclick=e=>{ e.stopPropagation();
+    const id=el.dataset.done; if(!state.done[id]&&id==='pre:6'&&S.gateBlock){ toast('Cannot close the permit — it is not issued yet'); return; }
+    state.done[id]=!state.done[id]; render(); });
+  document.querySelectorAll('[data-set]').forEach(el=>el.onchange=()=>{
+    snap(); const id=el.dataset.id,f=el.dataset.set;
+    const o=state.override[id]||(state.override[id]={});
+    o[f]= f==='who'?el.value:Number(el.value); render();
+  });
+  document.querySelectorAll('[data-after]').forEach(el=>el.onclick=()=>{
+    snap(); const id=el.dataset.after, target=el.dataset.target;
+    const t=findTask(id), o=state.override[id]||(state.override[id]={});
+    const cur=(o.after!==undefined?o.after:t.after).slice();
+    const at=cur.indexOf(target);
+    if(at>=0) cur.splice(at,1); else cur.push(target);
+    o.after=cur; render();
+  });
+  document.querySelectorAll('[data-pin]').forEach(el=>el.onchange=()=>{
+    snap();
+    const id=el.dataset.pin, t=findTask(id);
+    const o=state.override[id]||(state.override[id]={});
+    o.pin = el.dataset.which==='end' ? addWD(el.value,-(t.days-1)) : el.value;
+    render();
+    toast(`<b>${t.name}</b> fixed to ${fmt(o.pin)} — click the amber dot to let it follow again`);
+  });
+  document.querySelectorAll('[data-unpin]').forEach(el=>el.onclick=e=>{
+    e.stopPropagation(); snap();
+    const o=state.override[el.dataset.unpin]||{};
+    delete o.pin; render();
+    toast('Released — this task follows its link again');
+  });
+  document.querySelectorAll('[data-gdrag]').forEach(el=>el.onpointerdown=e=>startGroup(e,el.dataset.gdrag));
+  document.querySelectorAll('[data-gdate]').forEach(el=>el.onchange=()=>{
+    snap(); state.gdate[el.dataset.gdate]=el.value; render();
+  });
+  document.querySelectorAll('[data-glink]').forEach(el=>el.onchange=()=>{
+    snap(); const gid=el.dataset.glink, val=el.value;
+    /* refuse a link that would loop */
+    let cur=val, guard=0;
+    while(cur&&guard++<20){ if(cur===gid){ PLAN[gid].afterGroup=null; render(); toast('That link would loop'); return; } cur=PLAN[cur]&&PLAN[cur].afterGroup; }
+    PLAN[gid].afterGroup=val||null; render();
+    toast(val?`<b>${PLAN[gid].name}</b> now marches after ${PLAN[val].name}`
+             :`<b>${PLAN[gid].name}</b> now runs on its own date`);
+  });
+  document.querySelectorAll('[data-bar]').forEach(bar=>{
+    bar.onpointerdown=e=>{ if(e.target.dataset.grip) return; startDrag(e,bar.dataset.bar,'move'); };
+    const g=bar.querySelector('[data-grip]'); if(g) g.onpointerdown=e=>{ e.stopPropagation(); startDrag(e,bar.dataset.bar,'resize'); };
+  });
+  const fx=$('fixBtn'); if(fx) fx.onclick=()=>{ snap(); state.gdate.i1=addWD(state.gdate.i1,S.conflict.short); render(); toast('Area 1 install pushed — fabrication re-calculated'); };
+  const fx3=$('fix3Btn'); if(fx3) fx3.onclick=()=>{ snap(); state.turnover=addWD(state.turnover,S.cloConflict.short); $('dTurnover').value=state.turnover; render(); toast('Turnover pushed'); };
+}
+
+/* ============================================================ drag */
+let drag=null, gdrag=null;
+
+function startGroup(e,gid){
+  e.preventDefault();
+  const tw=e.currentTarget.getBoundingClientRect().width;
+  snap();
+  gdrag={gid,tw,x0:e.clientX,d0:(gid==='clo'?state.turnover:state.gdate[gid]),moved:false,delta:0};
+  document.body.style.cursor='grabbing';
+  window.addEventListener('pointermove',onGroupDrag);
+  window.addEventListener('pointerup',endGroupDrag);
+}
+function onGroupDrag(e){
+  if(!gdrag) return;
+  const dd=Math.round((e.clientX-gdrag.x0)/(gdrag.tw/WIN.days));
+  if(dd===gdrag.delta) return;
+  gdrag.delta=dd; gdrag.moved=true;
+  const nd=addWD(gdrag.d0,dd);
+  if(gdrag.gid==='clo'){ state.turnover=nd; $('dTurnover').value=nd; }
+  else state.gdate[gdrag.gid]=nd;
+  render();
+  hint(`whole group → ${fmt(nd)}`);
+}
+function endGroupDrag(){
+  window.removeEventListener('pointermove',onGroupDrag);
+  window.removeEventListener('pointerup',endGroupDrag);
+  document.body.style.cursor=''; hideHint();
+  const g=gdrag; gdrag=null;
+  if(!g||!g.moved){ render(); return; }
+  toast(`<b>${PLAN[g.gid].name}</b> ${g.delta>0?'+':''}${g.delta}d · the whole group moved`,{label:'Undo',fn:undo});
+}
+function startDrag(e,id,mode){
+  e.preventDefault();
+  const tr=e.currentTarget.closest('.track'), t=findTask(id);
+  snap();
+  const g=PLAN[t.gid];
+  const aff = g.mode==='bwd' ? S.tasks.filter(x=>x.gid===t.gid).map(x=>x.id)
+            : [t.id,...descendants(t.id)];
+  drag={id,mode,t,x0:e.clientX,tw:tr.getBoundingClientRect().width,delta:0,moved:false,aff,
+        orig:{lag:t.lag||0,days:t.days,wait:t.wait,gdate:{...state.gdate},handoff:state.handoff,turnover:state.turnover}};
+  document.body.style.cursor=mode==='move'?'grabbing':'e-resize';
+  window.addEventListener('pointermove',onDrag); window.addEventListener('pointerup',endDrag);
+}
+function onDrag(e){
+  if(!drag) return;
+  const dd=Math.round((e.clientX-drag.x0)/(drag.tw/WIN.days));
+  if(dd===drag.delta) return;
+  drag.delta=dd; drag.moved=true; render();
+  if(drag.mode==='resize'){
+    const base=drag.orig.wait!==undefined?drag.orig.wait:drag.orig.days;
+    hint((drag.orig.wait!==undefined?'waiting ':'')+Math.max(0,base+dd)+(drag.orig.wait!==undefined?' days':' working days'));
+  } else {
+    hint(`${drag.aff.length} task${drag.aff.length===1?'':'s'} move${drag.aff.length===1?'s':''}`);
+  }
+}
+function endDrag(){
+  window.removeEventListener('pointermove',onDrag); window.removeEventListener('pointerup',endDrag);
+  document.body.style.cursor=''; hideHint();
+  const d=drag; drag=null;
+  if(!d||!d.moved){ render(); return; }
+  const t=d.t, dd=d.delta, g=PLAN[t.gid];
+  if(d.mode==='resize'){
+    const o=state.override[t.id]||(state.override[t.id]={});
+    if(d.orig.wait!==undefined) o.wait=Math.max(0,(d.orig.wait||0)+dd);
+    else { o.crew=t.crew; o.h=Math.max(1,d.orig.days+dd)*t.crew*8;
+      if(g.mode==='bwd'){ if(t.gid==='clo'){ state.turnover=addWD(d.orig.turnover,dd); } else { state.gdate[t.gid]=addWD(d.orig.gdate[t.gid],dd); } } }
+  } else if(g.mode==='bwd'){
+    if(t.gid==='clo'){ state.turnover=addWD(d.orig.turnover,dd); $('dTurnover').value=state.turnover; }
+    else { state.gdate[t.gid]=addWD(d.orig.gdate[t.gid],dd); }
+  } else if(t.after.length){
+    const o=state.override[t.id]||(state.override[t.id]={}); o.lag=(d.orig.lag||0)+dd;
+  } else if(t.gid==='pre'){
+    state.handoff=addWD(d.orig.handoff,dd); $('dHandoff').value=state.handoff;
+  } else {
+    state.gdate[t.gid]=addWD(d.orig.gdate[t.gid],dd);
+  }
+  render();
+  toast(`<b>${t.name}</b> ${dd>0?'+':''}${dd}d · ${d.aff.length} task${d.aff.length===1?'':'s'} moved`,{label:'Undo',fn:undo});
+}
+
+/* hint chip */
+let hintEl=null;
+function hint(txt){ if(!hintEl){hintEl=document.createElement('div');
+  hintEl.style.cssText='position:fixed;z-index:80;background:#0F172A;color:#fff;font-size:10px;font-weight:700;padding:3px 7px;border-radius:2px;pointer-events:none;font-variant-numeric:tabular-nums';
+  document.body.appendChild(hintEl); window.addEventListener('pointermove',moveHint);}
+  hintEl.textContent=txt; hintEl.style.display='block'; }
+function moveHint(e){ if(hintEl){hintEl.style.left=(e.clientX+12)+'px';hintEl.style.top=(e.clientY-26)+'px';} }
+function hideHint(){ if(hintEl){hintEl.style.display='none';window.removeEventListener('pointermove',moveHint);} }
+function toast(html,action){
+  const el=document.createElement('div'); el.className='toast'; el.innerHTML=`<span>${html}</span>`;
+  if(action){ const b=document.createElement('button'); b.textContent=action.label; b.onclick=()=>{action.fn();el.remove();}; el.appendChild(b); }
+  $('toasts').appendChild(el); setTimeout(()=>el.remove(),5000);
+}
+
+/* ============================================================ controls */
+$('dHandoff').value=state.handoff; $('dTurnover').value=state.turnover;
+$('dHandoff').onchange=e=>{ snap(); state.handoff=e.target.value; render(); };
+$('dTurnover').onchange=e=>{ snap(); state.turnover=e.target.value; render(); };
+$('undoBtn').onclick=undo;
+$('sortBtn').onclick=()=>{ state.sorted=!state.sorted; $('sortBtn').textContent=state.sorted?'Area order':'Sort rows by date'; render();
+  toast(state.sorted?'Groups sorted by their start date':'Groups back in area order'); };
+$('runBtn').onclick=()=>{
+  const late=S.tasks.filter(t=>!state.done[t.id]&&S.dates[t.id].end<TODAY);
+  const el=document.querySelector('.row.late');
+  if(el) el.scrollIntoView({block:'center',behavior:'smooth'});
+  toast(late.length?`<b>${late.length} past due.</b> First one highlighted.`:'Nothing past due.');
+};
+window.addEventListener('resize',()=>render());
+render();
+</script>
+</body>
+</html>
